@@ -49,7 +49,13 @@
   .rank-bar { flex: 1; margin: 0 12px; }
   .rank-bar-inner { height: 8px; border-radius: 4px; background: #1a73e8; transition: width 0.4s; }
   .rank-amount { font-weight: 600; color: #e53935; white-space: nowrap; }
-  .filter-row { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
+  .filter-row { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+  .filter-row select { padding: 6px 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px; }
+  .toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); padding: 12px 24px; border-radius: 8px; color: #fff; font-size: 14px; z-index: 9999; opacity: 0; transition: opacity 0.3s, top 0.3s; pointer-events: none; }
+  .toast.show { opacity: 1; top: 40px; }
+  .toast.success { background: #1e8e3e; }
+  .toast.error { background: #e53935; }
+  .toast.info { background: #1a73e8; }
   .empty { text-align: center; color: #999; padding: 30px 0; }
   @media (max-width: 600px) { .stats-grid { grid-template-columns: 1fr; } .form-row { flex-direction: column; } }
 </style>
@@ -57,48 +63,32 @@
 <body>
 <div class="container">
   <h1>🏠 家庭记账本</h1>
+  <div id="toast" class="toast"></div>
 
   <div class="card">
     <h2>📝 添加记录</h2>
-    <div id="entries">
-      <div class="multi-entry">
-        <div class="form-row">
-          <div class="form-group">
-            <label>类型</label>
-            <select class="entry-type"><option value="expense">支出</option><option value="income">收入</option></select>
-          </div>
-          <div class="form-group">
-            <label>类别</label>
-            <input type="text" class="entry-category" placeholder="如：餐饮、工资">
-          </div>
-          <div class="form-group">
-            <label>金额</label>
-            <input type="number" class="entry-amount" step="0.01" min="0.01" placeholder="0.00">
-          </div>
-          <div class="form-group">
-            <label>日期</label>
-            <input type="date" class="entry-date">
-          </div>
-          <div class="form-group" style="flex:2">
-            <label>备注</label>
-            <input type="text" class="entry-note" placeholder="选填">
-          </div>
-        </div>
-      </div>
-    </div>
+    <div id="entries"></div>
     <div class="form-row" style="margin-top:8px">
-      <button class="btn btn-secondary" onclick="addEntry()">+ 再加一条</button>
-      <button class="btn btn-primary" onclick="submitRecords()">提交</button>
+      <button type="button" class="btn btn-secondary" onclick="addEntry()">+ 再加一条</button>
+      <button type="button" class="btn btn-primary" onclick="submitRecords(event)">提交</button>
     </div>
   </div>
 
   <div class="card">
     <h2>📋 记录列表</h2>
     <div class="filter-row">
-      <label>按月份筛选：</label>
+      <label>月份：</label>
       <input type="month" id="filterMonth">
-      <button class="btn btn-primary" onclick="loadRecords()">查询</button>
-      <button class="btn btn-secondary" onclick="document.getElementById('filterMonth').value='';loadRecords()">全部</button>
+      <label>类型：</label>
+      <select id="filterType">
+        <option value="">全部</option>
+        <option value="income">收入</option>
+        <option value="expense">支出</option>
+      </select>
+      <label>类别：</label>
+      <select id="filterCategory"><option value="">全部</option></select>
+      <button type="button" class="btn btn-primary" onclick="loadRecords()">查询</button>
+      <button type="button" class="btn btn-secondary" onclick="resetFilters()">重置</button>
     </div>
     <div id="recordsTable"></div>
   </div>
@@ -108,7 +98,7 @@
     <div class="filter-row">
       <label>选择月份：</label>
       <input type="month" id="statsMonth">
-      <button class="btn btn-primary" onclick="loadStats()">查看统计</button>
+      <button type="button" class="btn btn-primary" onclick="loadStats()">查看统计</button>
     </div>
     <div id="statsResult"></div>
   </div>
@@ -116,22 +106,55 @@
 
 <script>
   const today = new Date().toISOString().split('T')[0];
-  document.querySelectorAll('.entry-date').forEach(el => el.value = today);
 
-  function addEntry() {
-    const container = document.getElementById('entries');
-    const div = document.createElement('div');
-    div.className = 'multi-entry';
-    div.innerHTML = `
-      <button class="remove-entry" onclick="this.parentElement.remove()">✕</button>
+  const categoryMap = {
+    expense: ['餐饮', '交通', '购物', '住房', '水电', '娱乐', '医疗', '教育', '通讯', '其他支出'],
+    income: ['工资', '奖金', '投资收益', '兼职', '红包', '其他收入']
+  };
+  const allCategories = [...new Set([...categoryMap.expense, ...categoryMap.income])];
+
+  function showToast(msg, type = 'info') {
+    const toast = document.getElementById('toast');
+    toast.textContent = msg;
+    toast.className = 'toast ' + type + ' show';
+    setTimeout(() => { toast.className = 'toast ' + type; }, 2200);
+  }
+
+  function buildCategoryOptions(type, selected = '') {
+    const cats = categoryMap[type] || [];
+    let html = cats.map(c => `<option value="${c}" ${c === selected ? 'selected' : ''}>${c}</option>`).join('');
+    html += `<option value="__custom__">✎ 自定义...</option>`;
+    return html;
+  }
+
+  function refreshFilterCategory() {
+    const sel = document.getElementById('filterCategory');
+    const current = sel.value;
+    let html = '<option value="">全部</option>';
+    allCategories.forEach(c => { html += `<option value="${c}" ${c === current ? 'selected' : ''}>${c}</option>`; });
+    sel.innerHTML = html;
+  }
+
+  function createEntryHTML(type = 'expense') {
+    return `
+      <button type="button" class="remove-entry" onclick="this.parentElement.remove()">✕</button>
       <div class="form-row">
         <div class="form-group">
           <label>类型</label>
-          <select class="entry-type"><option value="expense">支出</option><option value="income">收入</option></select>
+          <select class="entry-type" onchange="onTypeChange(this)">
+            <option value="expense" ${type === 'expense' ? 'selected' : ''}>支出</option>
+            <option value="income" ${type === 'income' ? 'selected' : ''}>收入</option>
+          </select>
         </div>
         <div class="form-group">
           <label>类别</label>
-          <input type="text" class="entry-category" placeholder="如：餐饮、工资">
+          <select class="entry-category" onchange="onCategoryChange(this)">
+            ${buildCategoryOptions(type)}
+          </select>
+        </div>
+        <div class="form-group" style="display:none">
+          <label>自定义类别</label>
+          <input type="text" class="entry-category-custom" placeholder="请输入类别名称">
         </div>
         <div class="form-group">
           <label>金额</label>
@@ -146,22 +169,60 @@
           <input type="text" class="entry-note" placeholder="选填">
         </div>
       </div>`;
+  }
+
+  function onTypeChange(selectEl) {
+    const entry = selectEl.closest('.multi-entry');
+    const catSel = entry.querySelector('.entry-category');
+    catSel.innerHTML = buildCategoryOptions(selectEl.value);
+    const customWrap = entry.querySelector('.entry-category-custom').closest('.form-group');
+    customWrap.style.display = 'none';
+  }
+
+  function onCategoryChange(selectEl) {
+    const entry = selectEl.closest('.multi-entry');
+    const customWrap = entry.querySelector('.entry-category-custom').closest('.form-group');
+    if (selectEl.value === '__custom__') {
+      customWrap.style.display = '';
+    } else {
+      customWrap.style.display = 'none';
+    }
+  }
+
+  function addEntry(type = 'expense') {
+    const container = document.getElementById('entries');
+    const div = document.createElement('div');
+    div.className = 'multi-entry';
+    div.innerHTML = createEntryHTML(type);
     container.appendChild(div);
   }
 
-  async function submitRecords() {
+  function resetFilters() {
+    document.getElementById('filterMonth').value = '';
+    document.getElementById('filterType').value = '';
+    document.getElementById('filterCategory').value = '';
+    loadRecords();
+  }
+
+  async function submitRecords(e) {
+    if (e && e.preventDefault) e.preventDefault();
     const entries = document.querySelectorAll('.multi-entry');
     const records = [];
     for (const entry of entries) {
       const type = entry.querySelector('.entry-type').value;
-      const category = entry.querySelector('.entry-category').value.trim();
+      let category = entry.querySelector('.entry-category').value;
+      if (category === '__custom__') {
+        category = entry.querySelector('.entry-category-custom').value.trim();
+        if (!category) { showToast('请填写自定义类别名称', 'error'); return; }
+        if (!allCategories.includes(category)) allCategories.push(category);
+      }
       const amount = parseFloat(entry.querySelector('.entry-amount').value);
       const date = entry.querySelector('.entry-date').value;
       const note = entry.querySelector('.entry-note').value.trim();
-      if (!category || !amount || !date) { alert('请填写完整：类别、金额、日期'); return; }
+      if (!category || !amount || !date) { showToast('请填写完整：类别、金额、日期', 'error'); return; }
       records.push({ type, category, amount, date, note });
     }
-    if (records.length === 0) { alert('请至少添加一条记录'); return; }
+    if (records.length === 0) { showToast('请至少添加一条记录', 'error'); return; }
     try {
       const res = await fetch('/api/records', {
         method: 'POST',
@@ -169,25 +230,27 @@
         body: JSON.stringify(records)
       });
       const data = await res.json();
-      if (!res.ok) { alert(data.error); return; }
-      alert(`成功添加 ${data.length} 条记录！`);
-      document.getElementById('entries').innerHTML = `
-        <div class="multi-entry">
-          <div class="form-row">
-            <div class="form-group"><label>类型</label><select class="entry-type"><option value="expense">支出</option><option value="income">收入</option></select></div>
-            <div class="form-group"><label>类别</label><input type="text" class="entry-category" placeholder="如：餐饮、工资"></div>
-            <div class="form-group"><label>金额</label><input type="number" class="entry-amount" step="0.01" min="0.01" placeholder="0.00"></div>
-            <div class="form-group"><label>日期</label><input type="date" class="entry-date" value="${today}"></div>
-            <div class="form-group" style="flex:2"><label>备注</label><input type="text" class="entry-note" placeholder="选填"></div>
-          </div>
-        </div>`;
+      if (!res.ok) { showToast(data.error || '提交失败', 'error'); return; }
+      showToast(`成功添加 ${data.length} 条记录！`, 'success');
+      document.getElementById('entries').innerHTML = '';
+      addEntry();
+      refreshFilterCategory();
       loadRecords();
-    } catch (e) { alert('提交失败: ' + e.message); }
+    } catch (err) {
+      showToast('提交失败: ' + err.message, 'error');
+    }
   }
 
   async function loadRecords() {
     const month = document.getElementById('filterMonth').value;
-    const url = month ? `/api/records?month=${month}` : '/api/records';
+    const type = document.getElementById('filterType').value;
+    const category = document.getElementById('filterCategory').value;
+    let url = '/api/records';
+    const params = [];
+    if (month) params.push('month=' + encodeURIComponent(month));
+    if (type) params.push('type=' + encodeURIComponent(type));
+    if (category) params.push('category=' + encodeURIComponent(category));
+    if (params.length) url += '?' + params.join('&');
     try {
       const res = await fetch(url);
       const records = await res.json();
@@ -203,31 +266,36 @@
         html += `<tr>
           <td>${r.date}</td><td>${typeLabel}</td><td>${r.category}</td>
           <td class="${amountClass}">${sign}${r.amount.toFixed(2)}</td><td>${r.note}</td>
-          <td><button class="btn btn-danger" onclick="deleteRecord(${r.id})">删除</button></td>
+          <td><button type="button" class="btn btn-danger" onclick="deleteRecord(${r.id})">删除</button></td>
         </tr>`;
       });
       html += '</tbody></table>';
       document.getElementById('recordsTable').innerHTML = html;
-    } catch (e) { alert('加载失败: ' + e.message); }
+    } catch (err) {
+      showToast('加载失败: ' + err.message, 'error');
+    }
   }
 
   async function deleteRecord(id) {
-    if (!confirm('确定要删除这条记录吗？')) return;
+    if (!window.confirm('确定要删除这条记录吗？')) return;
     try {
       const res = await fetch(`/api/records/${id}`, { method: 'DELETE' });
       const data = await res.json();
-      if (!res.ok) { alert(data.error); return; }
+      if (!res.ok) { showToast(data.error || '删除失败', 'error'); return; }
+      showToast('删除成功', 'success');
       loadRecords();
-    } catch (e) { alert('删除失败: ' + e.message); }
+    } catch (err) {
+      showToast('删除失败: ' + err.message, 'error');
+    }
   }
 
   async function loadStats() {
     const month = document.getElementById('statsMonth').value;
-    if (!month) { alert('请选择月份'); return; }
+    if (!month) { showToast('请选择月份', 'error'); return; }
     try {
       const res = await fetch(`/api/stats/${month}`);
       const data = await res.json();
-      if (!res.ok) { alert(data.error); return; }
+      if (!res.ok) { showToast(data.error || '统计失败', 'error'); return; }
       const maxCat = data.categoryRanking.length > 0 ? data.categoryRanking[0].total : 1;
       let html = `
         <div class="stats-grid">
@@ -251,9 +319,13 @@
         html += '<div class="empty">该月暂无支出记录</div>';
       }
       document.getElementById('statsResult').innerHTML = html;
-    } catch (e) { alert('统计失败: ' + e.message); }
+    } catch (err) {
+      showToast('统计失败: ' + err.message, 'error');
+    }
   }
 
+  addEntry();
+  refreshFilterCategory();
   loadRecords();
 </script>
 </body>

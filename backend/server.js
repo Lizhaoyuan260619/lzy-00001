@@ -36,13 +36,15 @@ app.post('/api/records', async (req, res) => {
 
 app.get('/api/records', async (req, res) => {
   try {
-    const { month } = req.query;
-    let sql = 'SELECT * FROM records ORDER BY date DESC, id DESC';
-    let params = [];
-    if (month) {
-      sql = 'SELECT * FROM records WHERE strftime("%Y-%m", date) = ? ORDER BY date DESC, id DESC';
-      params = [month];
-    }
+    const { month, type, category } = req.query;
+    const where = [];
+    const params = [];
+    if (month) { where.push("strftime('%Y-%m', date) = ?"); params.push(month); }
+    if (type) { where.push('type = ?'); params.push(type); }
+    if (category) { where.push('category = ?'); params.push(category); }
+    let sql = 'SELECT * FROM records';
+    if (where.length) sql += ' WHERE ' + where.join(' AND ');
+    sql += ' ORDER BY date DESC, id DESC';
     const rows = await dbAll(sql, params);
     res.json(rows);
   } catch (err) {
