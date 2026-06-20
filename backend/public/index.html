@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>家庭记账本</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f0f2f5; color: #333; }
+  .container { max-width: 800px; margin: 0 auto; padding: 20px; }
+  h1 { text-align: center; margin-bottom: 24px; color: #1a73e8; font-size: 28px; }
+  .card { background: #fff; border-radius: 12px; padding: 24px; margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+  .card h2 { font-size: 18px; margin-bottom: 16px; color: #555; border-bottom: 2px solid #e8eaed; padding-bottom: 8px; }
+  .form-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; align-items: flex-end; }
+  .form-group { display: flex; flex-direction: column; flex: 1; min-width: 120px; }
+  .form-group label { font-size: 13px; color: #666; margin-bottom: 4px; }
+  .form-group input, .form-group select, .form-group textarea { padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px; outline: none; transition: border-color 0.2s; }
+  .form-group input:focus, .form-group select:focus, .form-group textarea:focus { border-color: #1a73e8; }
+  .btn { padding: 8px 20px; border: none; border-radius: 6px; font-size: 14px; cursor: pointer; transition: background 0.2s; }
+  .btn-primary { background: #1a73e8; color: #fff; }
+  .btn-primary:hover { background: #1557b0; }
+  .btn-danger { background: #e53935; color: #fff; padding: 4px 12px; font-size: 12px; }
+  .btn-danger:hover { background: #c62828; }
+  .btn-secondary { background: #5f6368; color: #fff; }
+  .btn-secondary:hover { background: #444; }
+  .multi-entry { border: 1px dashed #ccc; border-radius: 8px; padding: 12px; margin-bottom: 10px; position: relative; }
+  .multi-entry .remove-entry { position: absolute; top: 8px; right: 8px; background: none; border: none; font-size: 18px; color: #999; cursor: pointer; }
+  .multi-entry .remove-entry:hover { color: #e53935; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+  th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #eee; font-size: 14px; }
+  th { background: #f8f9fa; color: #555; font-weight: 600; }
+  tr:hover { background: #f8f9fa; }
+  .income { color: #1e8e3e; font-weight: 600; }
+  .expense { color: #e53935; font-weight: 600; }
+  .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 16px; }
+  .stat-box { text-align: center; padding: 16px; border-radius: 8px; }
+  .stat-box .label { font-size: 13px; color: #888; margin-bottom: 4px; }
+  .stat-box .value { font-size: 24px; font-weight: 700; }
+  .stat-income { background: #e6f4ea; }
+  .stat-income .value { color: #1e8e3e; }
+  .stat-expense { background: #fce8e6; }
+  .stat-expense .value { color: #e53935; }
+  .stat-balance { background: #e8f0fe; }
+  .stat-balance .value { color: #1a73e8; }
+  .rank-list { list-style: none; }
+  .rank-list li { display: flex; align-items: center; padding: 8px 0; border-bottom: 1px solid #f0f0f0; }
+  .rank-num { width: 28px; height: 28px; border-radius: 50%; background: #e8eaed; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; margin-right: 12px; color: #555; flex-shrink: 0; }
+  .rank-num.top { background: #1a73e8; color: #fff; }
+  .rank-bar { flex: 1; margin: 0 12px; }
+  .rank-bar-inner { height: 8px; border-radius: 4px; background: #1a73e8; transition: width 0.4s; }
+  .rank-amount { font-weight: 600; color: #e53935; white-space: nowrap; }
+  .filter-row { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
+  .empty { text-align: center; color: #999; padding: 30px 0; }
+  @media (max-width: 600px) { .stats-grid { grid-template-columns: 1fr; } .form-row { flex-direction: column; } }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🏠 家庭记账本</h1>
+
+  <div class="card">
+    <h2>📝 添加记录</h2>
+    <div id="entries">
+      <div class="multi-entry">
+        <div class="form-row">
+          <div class="form-group">
+            <label>类型</label>
+            <select class="entry-type"><option value="expense">支出</option><option value="income">收入</option></select>
+          </div>
+          <div class="form-group">
+            <label>类别</label>
+            <input type="text" class="entry-category" placeholder="如：餐饮、工资">
+          </div>
+          <div class="form-group">
+            <label>金额</label>
+            <input type="number" class="entry-amount" step="0.01" min="0.01" placeholder="0.00">
+          </div>
+          <div class="form-group">
+            <label>日期</label>
+            <input type="date" class="entry-date">
+          </div>
+          <div class="form-group" style="flex:2">
+            <label>备注</label>
+            <input type="text" class="entry-note" placeholder="选填">
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="form-row" style="margin-top:8px">
+      <button class="btn btn-secondary" onclick="addEntry()">+ 再加一条</button>
+      <button class="btn btn-primary" onclick="submitRecords()">提交</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>📋 记录列表</h2>
+    <div class="filter-row">
+      <label>按月份筛选：</label>
+      <input type="month" id="filterMonth">
+      <button class="btn btn-primary" onclick="loadRecords()">查询</button>
+      <button class="btn btn-secondary" onclick="document.getElementById('filterMonth').value='';loadRecords()">全部</button>
+    </div>
+    <div id="recordsTable"></div>
+  </div>
+
+  <div class="card">
+    <h2>📊 月度统计</h2>
+    <div class="filter-row">
+      <label>选择月份：</label>
+      <input type="month" id="statsMonth">
+      <button class="btn btn-primary" onclick="loadStats()">查看统计</button>
+    </div>
+    <div id="statsResult"></div>
+  </div>
+</div>
+
+<script>
+  const today = new Date().toISOString().split('T')[0];
+  document.querySelectorAll('.entry-date').forEach(el => el.value = today);
+
+  function addEntry() {
+    const container = document.getElementById('entries');
+    const div = document.createElement('div');
+    div.className = 'multi-entry';
+    div.innerHTML = `
+      <button class="remove-entry" onclick="this.parentElement.remove()">✕</button>
+      <div class="form-row">
+        <div class="form-group">
+          <label>类型</label>
+          <select class="entry-type"><option value="expense">支出</option><option value="income">收入</option></select>
+        </div>
+        <div class="form-group">
+          <label>类别</label>
+          <input type="text" class="entry-category" placeholder="如：餐饮、工资">
+        </div>
+        <div class="form-group">
+          <label>金额</label>
+          <input type="number" class="entry-amount" step="0.01" min="0.01" placeholder="0.00">
+        </div>
+        <div class="form-group">
+          <label>日期</label>
+          <input type="date" class="entry-date" value="${today}">
+        </div>
+        <div class="form-group" style="flex:2">
+          <label>备注</label>
+          <input type="text" class="entry-note" placeholder="选填">
+        </div>
+      </div>`;
+    container.appendChild(div);
+  }
+
+  async function submitRecords() {
+    const entries = document.querySelectorAll('.multi-entry');
+    const records = [];
+    for (const entry of entries) {
+      const type = entry.querySelector('.entry-type').value;
+      const category = entry.querySelector('.entry-category').value.trim();
+      const amount = parseFloat(entry.querySelector('.entry-amount').value);
+      const date = entry.querySelector('.entry-date').value;
+      const note = entry.querySelector('.entry-note').value.trim();
+      if (!category || !amount || !date) { alert('请填写完整：类别、金额、日期'); return; }
+      records.push({ type, category, amount, date, note });
+    }
+    if (records.length === 0) { alert('请至少添加一条记录'); return; }
+    try {
+      const res = await fetch('/api/records', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(records)
+      });
+      const data = await res.json();
+      if (!res.ok) { alert(data.error); return; }
+      alert(`成功添加 ${data.length} 条记录！`);
+      document.getElementById('entries').innerHTML = `
+        <div class="multi-entry">
+          <div class="form-row">
+            <div class="form-group"><label>类型</label><select class="entry-type"><option value="expense">支出</option><option value="income">收入</option></select></div>
+            <div class="form-group"><label>类别</label><input type="text" class="entry-category" placeholder="如：餐饮、工资"></div>
+            <div class="form-group"><label>金额</label><input type="number" class="entry-amount" step="0.01" min="0.01" placeholder="0.00"></div>
+            <div class="form-group"><label>日期</label><input type="date" class="entry-date" value="${today}"></div>
+            <div class="form-group" style="flex:2"><label>备注</label><input type="text" class="entry-note" placeholder="选填"></div>
+          </div>
+        </div>`;
+      loadRecords();
+    } catch (e) { alert('提交失败: ' + e.message); }
+  }
+
+  async function loadRecords() {
+    const month = document.getElementById('filterMonth').value;
+    const url = month ? `/api/records?month=${month}` : '/api/records';
+    try {
+      const res = await fetch(url);
+      const records = await res.json();
+      if (records.length === 0) {
+        document.getElementById('recordsTable').innerHTML = '<div class="empty">暂无记录</div>';
+        return;
+      }
+      let html = '<table><thead><tr><th>日期</th><th>类型</th><th>类别</th><th>金额</th><th>备注</th><th>操作</th></tr></thead><tbody>';
+      records.forEach(r => {
+        const typeLabel = r.type === 'income' ? '<span class="income">收入</span>' : '<span class="expense">支出</span>';
+        const amountClass = r.type === 'income' ? 'income' : 'expense';
+        const sign = r.type === 'income' ? '+' : '-';
+        html += `<tr>
+          <td>${r.date}</td><td>${typeLabel}</td><td>${r.category}</td>
+          <td class="${amountClass}">${sign}${r.amount.toFixed(2)}</td><td>${r.note}</td>
+          <td><button class="btn btn-danger" onclick="deleteRecord(${r.id})">删除</button></td>
+        </tr>`;
+      });
+      html += '</tbody></table>';
+      document.getElementById('recordsTable').innerHTML = html;
+    } catch (e) { alert('加载失败: ' + e.message); }
+  }
+
+  async function deleteRecord(id) {
+    if (!confirm('确定要删除这条记录吗？')) return;
+    try {
+      const res = await fetch(`/api/records/${id}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) { alert(data.error); return; }
+      loadRecords();
+    } catch (e) { alert('删除失败: ' + e.message); }
+  }
+
+  async function loadStats() {
+    const month = document.getElementById('statsMonth').value;
+    if (!month) { alert('请选择月份'); return; }
+    try {
+      const res = await fetch(`/api/stats/${month}`);
+      const data = await res.json();
+      if (!res.ok) { alert(data.error); return; }
+      const maxCat = data.categoryRanking.length > 0 ? data.categoryRanking[0].total : 1;
+      let html = `
+        <div class="stats-grid">
+          <div class="stat-box stat-income"><div class="label">总收入</div><div class="value">+${data.totalIncome.toFixed(2)}</div></div>
+          <div class="stat-box stat-expense"><div class="label">总支出</div><div class="value">-${data.totalExpense.toFixed(2)}</div></div>
+          <div class="stat-box stat-balance"><div class="label">结余</div><div class="value">${data.balance >= 0 ? '+' : ''}${data.balance.toFixed(2)}</div></div>
+        </div>`;
+      if (data.categoryRanking.length > 0) {
+        html += '<h3 style="font-size:15px;color:#555;margin-bottom:10px">支出类别排行</h3><ul class="rank-list">';
+        data.categoryRanking.forEach((item, i) => {
+          const pct = (item.total / maxCat * 100).toFixed(0);
+          html += `<li>
+            <span class="rank-num ${i < 3 ? 'top' : ''}">${i + 1}</span>
+            <span style="min-width:60px">${item.category}</span>
+            <span class="rank-bar"><span class="rank-bar-inner" style="width:${pct}%"></span></span>
+            <span class="rank-amount">${item.total.toFixed(2)}</span>
+          </li>`;
+        });
+        html += '</ul>';
+      } else {
+        html += '<div class="empty">该月暂无支出记录</div>';
+      }
+      document.getElementById('statsResult').innerHTML = html;
+    } catch (e) { alert('统计失败: ' + e.message); }
+  }
+
+  loadRecords();
+</script>
+</body>
+</html>
